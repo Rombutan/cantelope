@@ -18,11 +18,13 @@ use args::Args;
 
 mod chart;
 mod send;
+mod sidebar;
 mod status;
 mod tables;
 mod theme;
 use chart::SignalChart;
 use send::MessageSendTable;
+use sidebar::{SidebarMessage, SignalSidebar};
 use status::SignalStatus;
 use tables::NodeTable;
 use theme::{mode_to_theme, state_to_theme};
@@ -51,6 +53,7 @@ pub struct PlotWindow {
     theme_mode: iced::theme::Mode,
     theme: iced::Theme,
     current_tab: Tab,
+    sidebar: SignalSidebar,
     current_send_msg: String,
     send_inputs: HashMap<(String, String), String>,
 }
@@ -66,6 +69,7 @@ pub enum Message {
     PlotChanged((usize, String)),
     ThemeChanged(iced::theme::Mode),
     SetTab(Tab),
+    Sidebar(SidebarMessage),
     SetSend(String),
     SendFrame(MessageSend),
     SignalEdited {
@@ -112,6 +116,7 @@ impl PlotWindow {
                             x_live_attach: true,
                             theme_mode: iced::theme::Mode::Light,
                             current_tab: Tab::Plot,
+                            sidebar: SignalSidebar::new(),
                             current_send_msg: "None".to_string(),
                             send_inputs: HashMap::new(),
                             theme: mode_to_theme(&iced::theme::Mode::Light),
@@ -191,6 +196,10 @@ impl PlotWindow {
             Message::SetTab(tab) => {
                 self.current_tab = tab;
             }
+            Message::Sidebar(msg) => {
+                // args is owned by the window, so the sidebar can edit args.plots directly.
+                self.sidebar.update(msg, &mut self.args);
+            }
             Message::SetSend(frame) => {
                 self.current_send_msg = frame;
                 self.current_tab = Tab::Send;
@@ -266,6 +275,7 @@ impl PlotWindow {
         let mut controls = Row::new()
             .spacing(10)
             .padding(10)
+            .push(self.sidebar.toggle_button().map(Message::Sidebar))
             .push(Button::new("Plots").on_press(Message::SetTab(Tab::Plot)));
 
         if self.args.candatainput != CanDataInput::Parquet {
@@ -351,7 +361,28 @@ impl PlotWindow {
             .push(status_row);
 
         let content = match self.current_tab {
-            Tab::Plot => content.push(plots),
+            Tab::Plot => {
+                let mut signal_names: Vec<String> = self
+                    .store
+                    .signalmap
+                    .read()
+                    .keys()
+                    .filter(|k| k.as_str() != "Time_ms")
+                    .cloned()
+                    .collect();
+                signal_names.sort();
+
+                content.push(
+                    row![
+                        self.sidebar
+                            .view(&signal_names, &self.args.plots)
+                            .map(Message::Sidebar),
+                        plots
+                    ]
+                    .width(Length::Fill)
+                    .height(Length::Fill),
+                )
+            }
             Tab::Signals => content.push(tables),
             Tab::Send => content.push(
                 MessageSendTable::new(
