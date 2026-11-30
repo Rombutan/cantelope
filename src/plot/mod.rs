@@ -375,7 +375,7 @@ impl PlotWindow {
                 content.push(
                     row![
                         self.sidebar
-                            .view(&signal_names, &self.args.plots)
+                            .view(&signal_names, &self.args.plots, &self.args.regrens)
                             .map(Message::Sidebar),
                         plots
                     ]
