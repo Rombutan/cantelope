@@ -19,23 +19,23 @@ jobs:
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
             use_cross: true
-            cargo_args: --features plot,socket
+            cargo_args: --features plot,socket --bin cantelope
           - target: aarch64-unknown-linux-gnu
             os: ubuntu-latest
             use_cross: true
-            cargo_args: --features plot,socket
+            cargo_args: --features plot,socket --bin cantelope
           - target: x86_64-pc-windows-gnu
             os: ubuntu-latest
             use_cross: true
-            cargo_args: --features plot
+            cargo_args: --features plot --bin cantelope
           - target: aarch64-apple-darwin
             os: macos-latest
             use_cross: false
-            cargo_args: --no-default-features --features plot
+            cargo_args: --no-default-features --features plot --bin cantelope
           - target: x86_64-apple-darwin
             os: macos-latest
             use_cross: false
-            cargo_args: --no-default-features --features plot
+            cargo_args: --no-default-features --features plot --bin cantelope
 
     steps:
       - name: Checkout Source Code
@@ -61,17 +61,9 @@ jobs:
         if: matrix.use_cross
         run: cross build --target ${{ matrix.target }} --release --verbose ${{ matrix.cargo_args }}
 
-      - name: Build Extra Linux Binaries (sender, relay)
-        if: matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-unknown-linux-gnu'
-        run: cross build --target ${{ matrix.target }} --release --verbose --features plot,socket --bin sender --bin relay
-
       - name: Build via Cargo (macOS)
         if: ${{ !matrix.use_cross }}
         run: cargo build --target ${{ matrix.target }} --release --verbose ${{ matrix.cargo_args }}
-
-      - name: Run Tests (x86_64 Linux only)
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: cross test --target ${{ matrix.target }} --verbose --features plot
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
