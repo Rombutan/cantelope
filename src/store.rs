@@ -611,7 +611,7 @@ impl<T: Default + Copy + IntoF64> Column<T> {
         Column {
             values: self.values[start..end].to_vec(),
             valid: self.valid[start..end].to_vec(),
-            meta_cache: self.meta_cache[start..end].to_vec(),
+            meta_cache: Vec::new(), // TODO
             last_valid: self.last_valid_index_scan(),
         }
     }
