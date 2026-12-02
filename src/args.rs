@@ -3,12 +3,13 @@ use std::{env, fs};
 
 use rfd::FileDialog;
 
-#[derive(Default, Serialize, Deserialize, Clone)]
+#[derive(Default, Serialize, Deserialize, Clone, PartialEq, Eq)]
 pub enum CanDataInput {
     #[default]
     File,
     Socket,
-    Stdin,
+    Peak,
+    Parquet,
     TcpRemote,
     UdpRemote,
 }
@@ -28,6 +29,7 @@ pub struct Args {
     pub en_aux: bool,
     pub python: String,
     pub socketout: String,
+    pub peakbaudrate: String,
 }
 
 impl Args {
@@ -93,10 +95,14 @@ Options:                        If no options, use file picker for config.
                                 Expects format:
                                 `(time in seconds) interface 0xid#0xdata`
                                 which is the default of `candump -L`.
-    [--stdin | -t]              Sets STDIN mode with candump format
+    [--parquet | -q file.parquet]
+                                Loads a previously written parquet file
+                                instead of live/log input.
     [--tcp ip:port]             Sets TCP client mode and server address.
     [--socket | -s can0]        Uses a socketcan interface for input,
                                 only available if compiled with option.
+    [--peak baudrate]           Uses system PEAK-CAN API. Must be installed
+                                and feature must be enabled at compile time.
   Python:
     [--python file.py]          Will instantiate and execute a class from
                                 that file on each row, and make that output
@@ -159,13 +165,28 @@ pub fn process_args() -> Args {
                 args.candatainput = CanDataInput::Socket;
                 args.input = argsi
                     .next()
-                    .expect("--tcp requires a value")
+                    .expect("--socket requires a value")
                     .parse()
                     .unwrap()
             }
 
             #[cfg(not(feature = "socket"))]
             "--socket" => {
+                panic!("Peak-Can feature disabled!")
+            }
+
+            #[cfg(feature = "peak-can")]
+            "--peak" => {
+                args.candatainput = CanDataInput::Peak;
+                args.peakbaudrate = argsi
+                    .next()
+                    .expect("--peak requires a value")
+                    .parse()
+                    .unwrap()
+            }
+
+            #[cfg(not(feature = "peak-can"))]
+            "--peak" => {
                 panic!("Socketcan feature disabled!")
             }
 
@@ -183,8 +204,9 @@ pub fn process_args() -> Args {
                 panic!("Socketcan feature disabled!")
             }
 
-            "--stdin" | "-t" => {
-                args.candatainput = CanDataInput::Stdin;
+            "--parquet" | "-q" => {
+                args.candatainput = CanDataInput::Parquet;
+                args.input = argsi.next().expect("--parquet requires a value");
             }
 
             "--tcp" => {
