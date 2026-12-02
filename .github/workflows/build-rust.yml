@@ -27,7 +27,7 @@ jobs:
           - target: x86_64-pc-windows-gnu
             os: ubuntu-latest
             use_cross: true
-            cargo_args: --features plot --bin cantelope
+            cargo_args: --no-default-features --features plot --bin cantelope
           - target: aarch64-apple-darwin
             os: macos-latest
             use_cross: false
