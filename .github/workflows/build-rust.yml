@@ -19,11 +19,11 @@ jobs:
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
             use_cross: true
-            cargo_args: --features plot,socket --bin sender --bin relay
+            cargo_args: --features plot,socket --bin sender --bin relay --bin cantelope
           - target: aarch64-unknown-linux-gnu
             os: ubuntu-latest
             use_cross: true
-            cargo_args: --features plot,socket --bin sender --bin relay
+            cargo_args: --features plot,socket --bin sender --bin relay --bin cantelope
           - target: x86_64-pc-windows-gnu
             os: ubuntu-latest
             use_cross: true
