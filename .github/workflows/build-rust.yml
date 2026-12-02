@@ -11,14 +11,31 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - x86_64-unknown-linux-gnu
-          - aarch64-unknown-linux-gnu
-          - x86_64-pc-windows-gnu
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            use_cross: true
+            cargo_args: --features plot
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-latest
+            use_cross: true
+            cargo_args: --features plot
+          - target: x86_64-pc-windows-gnu
+            os: ubuntu-latest
+            use_cross: true
+            cargo_args: --features plot
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            use_cross: false
+            cargo_args: --no-default-features --features plot
+          - target: x86_64-apple-darwin
+            os: macos-latest
+            use_cross: false
+            cargo_args: --no-default-features --features plot
 
     steps:
     - name: Checkout Source Code
@@ -35,16 +52,23 @@ jobs:
         key: ${{ matrix.target }}
 
     - name: Install Cross
+      if: matrix.use_cross
       uses: taiki-e/install-action@v2
       with:
         tool: cross
 
     - name: Build via Cross
-      run: cross build --target ${{ matrix.target }} --release --verbose --features plot
+      if: matrix.use_cross
+      run: cross build --target ${{ matrix.target }} --release --verbose ${{ matrix.cargo_args }}
+
+    - name: Build via Cargo (macOS)
+      if: ${{ !matrix.use_cross }}
+      run: cargo build --target ${{ matrix.target }} --release --verbose ${{ matrix.cargo_args }}
 
     - name: Run Tests (x86_64 Linux only)
       if: matrix.target == 'x86_64-unknown-linux-gnu'
       run: cross test --target ${{ matrix.target }} --verbose --features plot
+
     - name: Upload Artifact
       uses: actions/upload-artifact@v4
       with:
