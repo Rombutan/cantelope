@@ -1,9 +1,10 @@
 use super::{CanFrameData, CanInterface, Frame};
-use bytemuck::{Pod, Zeroable};
+use crate::remote_interface::{self, Data, MTU, Message, Receiver, Reply, can_parts};
 use socket2::{Domain, Protocol, Socket, Type};
+use std::collections::VecDeque;
 use std::io::{self, ErrorKind};
-use std::mem::size_of;
 use std::net::{SocketAddr, UdpSocket};
+use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -15,19 +16,71 @@ const RETRY_DELAY: Duration = Duration::from_millis(500);
 const EFF_FLAG: u32 = 0x8000_0000;
 const EFF_MASK: u32 = 0x1FFF_FFFF;
 
-#[repr(C)]
-#[derive(Copy, Clone, Debug, Pod, Zeroable)]
-struct CanFrame {
-    timestamp: f64,
-    id: u32,
-    _pad: u32,
-    data: [u8; 8],
+/// A frame further behind than this means the sender's clock jumped.
+const MAX_LAG: Duration = Duration::from_secs(5);
+
+#[derive(Default)]
+struct State {
+    receiver: Receiver,
+    queue: VecDeque<CanFrameData>,
+    /// A sender timestamp and the local `Instant` it corresponds to.
+    clock: Option<(f64, Instant)>,
 }
 
-const FRAME_SIZE: usize = size_of::<CanFrame>();
+/// Maps a sender timestamp onto a local `Instant`, so that frames batched into
+/// one datagram (or resent) keep the spacing they were captured with.
+fn local_time((t0, i0): (f64, Instant), timestamp: f64) -> Option<Instant> {
+    let offset = Duration::try_from_secs_f64((timestamp - t0).abs()).ok()?;
+    if timestamp >= t0 {
+        i0.checked_add(offset)
+    } else {
+        i0.checked_sub(offset)
+    }
+}
+
+impl State {
+    fn queue_frames(&mut self, frames: Vec<remote_interface::Frame>) {
+        let Some(newest) = frames.last().map(|f| f.timestamp) else {
+            return;
+        };
+        let now = Instant::now();
+
+        // Re-anchor if the newest frame would land in the future or far in the past
+        let anchor = match self.clock {
+            Some(clock)
+                if local_time(clock, newest)
+                    .is_some_and(|t| t <= now && now - t < MAX_LAG) =>
+            {
+                clock
+            }
+            _ => (newest, now),
+        };
+        self.clock = Some(anchor);
+
+        for frame in frames {
+            // receive() has already panicked on anything but CAN data
+            let Data::CanData(bytes) = &frame.data else {
+                continue;
+            };
+            let Some((id, extended, data)) = can_parts(bytes) else {
+                eprintln!("Ignoring {}-byte CAN record", bytes.len());
+                continue;
+            };
+            self.queue.push_back(CanFrameData {
+                frame: Frame {
+                    id,
+                    extended,
+                    data: data.to_vec(),
+                },
+                time: local_time(anchor, frame.timestamp).unwrap_or(now),
+            });
+        }
+    }
+}
 
 pub struct UdpWrapper {
     socket: UdpSocket,
+    state: Mutex<State>,
 }
 
 impl UdpWrapper {
@@ -58,20 +111,36 @@ impl CanInterface for UdpWrapper {
         let socket = Self::open(interface)
             .map_err(|e| eprintln!("UDP setup failed: {}", e))
             .ok()?;
-        Some(Self { socket })
+        Some(Self {
+            socket,
+            state: Mutex::new(State::default()),
+        })
     }
 
-    /// Blocks until a valid 24-byte frame arrives, pinging the relay every
-    /// second of silence so it knows we're still listening.
+    /// Returns the next frame, receiving and acknowledging datagrams as needed.
+    /// Pings the relay every second of silence so it knows we're still listening.
     fn parse(&self) -> Result<CanFrameData, Box<dyn std::error::Error>> {
-        // One byte larger than a frame, so oversized datagrams show up as a
-        // wrong length instead of being silently truncated to 24 bytes.
-        let mut buffer = [0u8; FRAME_SIZE + 1];
+        // Larger than MTU, so oversized datagrams fail to decode
+        let mut buffer = [0u8; 2 * MTU];
+        let mut state = self.state.lock().map_err(|_| "UDP state lock poisoned")?;
 
         loop {
+            if let Some(frame) = state.queue.pop_front() {
+                return Ok(frame);
+            }
+
             match self.socket.recv(&mut buffer) {
-                Ok(FRAME_SIZE) => break,
-                Ok(n) => eprintln!("Ignoring {}-byte datagram (expected {})", n, FRAME_SIZE),
+                Ok(n) => match state.receiver.receive(&buffer[..n]) {
+                    Ok((frames, acks)) => {
+                        for ack in acks {
+                            if let Err(e) = self.socket.send(&ack) {
+                                eprintln!("Failed to ack: {}", e);
+                            }
+                        }
+                        state.queue_frames(frames);
+                    }
+                    Err(e) => eprintln!("Ignoring {}-byte datagram: {}", n, e),
+                },
                 Err(e) => match e.kind() {
                     // Timeout (WouldBlock on Unix, TimedOut on Windows)
                     ErrorKind::WouldBlock | ErrorKind::TimedOut => {
@@ -86,47 +155,26 @@ impl CanInterface for UdpWrapper {
                 },
             }
         }
-
-        let time = Instant::now();
-
-        // The u8 buffer isn't guaranteed 8-byte aligned, so use the unaligned read.
-        let raw: CanFrame = bytemuck::pod_read_unaligned(&buffer[..FRAME_SIZE]);
-
-        Ok(CanFrameData {
-            frame: Frame {
-                id: raw.id & EFF_MASK,
-                extended: raw.id & EFF_FLAG != 0 || (raw.id & EFF_MASK) > 0x7FF,
-                data: raw.data.to_vec(),
-            },
-            time,
-        })
     }
 
-    /// Sends a frame to the relay in the same 24-byte wire format.
+    /// Sends a frame upstream, once and unacknowledged.
     fn send(&self, frame: &Frame) {
-        let id = if frame.extended {
-            (frame.id & EFF_MASK) | EFF_FLAG
-        } else {
-            frame.id
-        };
-
-        let mut data = [0u8; 8];
-        let len = frame.data.len().min(8);
-        data[..len].copy_from_slice(&frame.data[..len]);
-
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs_f64())
             .unwrap_or(0.0);
 
-        let out = CanFrame {
-            timestamp,
-            id,
-            _pad: 0,
-            data,
-        };
+        let out = Reply::Frames(Message {
+            count: 0,
+            frames: vec![remote_interface::Frame::can(
+                timestamp,
+                frame.id,
+                frame.extended,
+                &frame.data,
+            )],
+        });
 
-        if let Err(e) = self.socket.send(bytemuck::bytes_of(&out)) {
+        if let Err(e) = self.socket.send(&bitcode::encode(&out)) {
             eprintln!("UDP send failed: {}", e);
         }
     }
