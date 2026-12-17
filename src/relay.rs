@@ -2,13 +2,14 @@ use bytemuck::{Pod, Zeroable};
 use std::env;
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::io::AsyncWriteExt;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast;
 use udp_stream::UdpListener;
 use udp_stream::UdpStream;
 
 mod can_interfaces;
+mod remote_interface;
+mod udp_server;
 use can_interfaces::tcpwrapper::TcpWrapper;
 use can_interfaces::udpwrapper::UdpWrapper;
 use can_interfaces::{CanFrameData, CanInterface, Frame};
@@ -26,7 +27,8 @@ struct WireFrame {
     data: [u8; 8],
 }
 
-fn encode(frame: &Frame) -> Vec<u8> {
+/// `time` is when the frame was captured, as reported by the input.
+fn to_wire(frame: &Frame, time: Instant) -> (WireFrame, usize) {
     let mut data = [0u8; 8];
     let len = frame.data.len().min(8);
     data[..len].copy_from_slice(&frame.data[..len]);
@@ -34,7 +36,7 @@ fn encode(frame: &Frame) -> Vec<u8> {
     let wire = WireFrame {
         timestamp: SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs_f64())
+            .map(|d| d.saturating_sub(time.elapsed()).as_secs_f64())
             .unwrap_or(0.0),
         id: if frame.extended {
             frame.id | EFF_FLAG
@@ -44,7 +46,16 @@ fn encode(frame: &Frame) -> Vec<u8> {
         _pad: 0,
         data,
     };
-    bytemuck::bytes_of(&wire).to_vec()
+    (wire, len)
+}
+
+fn to_remote(&(wire, len): &(WireFrame, usize)) -> remote_interface::Frame {
+    remote_interface::Frame::can(
+        wire.timestamp,
+        wire.id,
+        wire.id & EFF_FLAG != 0,
+        &wire.data[..len],
+    )
 }
 
 enum NetworkServer {
@@ -74,15 +85,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => panic!("Unknown server type: use -t (TCP) or -u (UDP)"),
     };
 
-    let (tx, _) = broadcast::channel::<Vec<u8>>(32);
+    let (tx, _) = broadcast::channel::<(WireFrame, usize)>(32);
+
+    // A panic on the input thread (e.g. dictionary data) must stop the relay,
+    // not leave it running with nothing to forward.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        default_hook(info);
+        std::process::exit(101);
+    }));
 
     // Both wrappers block in parse(), so read them on a blocking thread.
     let tx_in = tx.clone();
     tokio::task::spawn_blocking(move || {
         loop {
             match input.parse() {
-                Ok(CanFrameData { frame, .. }) => {
-                    let _ = tx_in.send(encode(&frame));
+                Ok(CanFrameData { frame, time }) => {
+                    let _ = tx_in.send(to_wire(&frame, time));
                 }
                 Err(e) => {
                     eprintln!("Relay input error: {}", e);
@@ -115,8 +134,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("New TCP client at {}", addr);
             tokio::spawn(async move {
                 socket.set_nodelay(true).unwrap();
-                while let Ok(frame) = rx.recv().await {
-                    if socket.write_all(&frame).is_err() {
+                while let Ok((frame, _)) = rx.recv().await {
+                    if socket.write_all(bytemuck::bytes_of(&frame)).is_err() {
                         break;
                     }
                 }
@@ -125,21 +144,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
 
         NetworkServer::Udp(listener) => loop {
-            let (mut socket, addr): (UdpStream, _) = listener.accept().await.unwrap();
-            let mut rx = tx.subscribe();
+            let (socket, addr): (UdpStream, _) = listener.accept().await.unwrap();
             println!("New UDP client at {}", addr);
-            tokio::spawn(async move {
-                while let Ok(frame) = rx.recv().await {
-                    match socket.write(&frame).await {
-                        Ok(_v) => {}
-                        Err(v) => {
-                            println!("{}", v);
-                            return;
-                        }
-                    }
-                }
-                println!("UDP client {} disconnected", addr);
-            });
+            tokio::spawn(udp_server::serve(socket, addr, tx.subscribe(), to_remote));
         },
     }
 }

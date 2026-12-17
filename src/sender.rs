@@ -2,12 +2,20 @@ use bytemuck::{Pod, Zeroable};
 use std::env;
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
-use tokio::io::AsyncWriteExt;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast;
 use udp_stream::UdpListener;
 use udp_stream::UdpStream;
 
-pub mod socketwrap;
+#[allow(dead_code)] // only the SocketCAN wrapper is used here
+mod can_interfaces;
+mod remote_interface;
+mod udp_server;
+use can_interfaces::socketwrap::CanWrapper;
+use can_interfaces::{CanFrameData, CanInterface};
+
+// SocketCAN's extended-frame flag, as used on the wire
+const EFF_FLAG: u32 = 0x8000_0000;
 
 // 1. Define the binary structure
 #[repr(C)]
@@ -18,6 +26,15 @@ struct CanFrame {
     _pad: u32,      // 4 bytes padding
     data: [u8; 8],  // 8 bytes
 } // Total = 24 bytes
+
+fn to_remote(&(frame, len): &(CanFrame, usize)) -> remote_interface::Frame {
+    remote_interface::Frame::can(
+        frame.timestamp,
+        frame.id,
+        frame.id & EFF_FLAG != 0,
+        &frame.data[..len],
+    )
+}
 
 enum NetworkServer {
     Tcp(TcpListener),
@@ -51,37 +68,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let local_port = format!("0.0.0.0:{}", args[3]);
 
     // 2. Broadcast channel for CanFrame
-    let (tx, _) = broadcast::channel::<CanFrame>(100);
+    let (tx, _) = broadcast::channel::<(CanFrame, usize)>(100);
 
     // 3. Spawn a polling task for EACH specified CAN interface
     for can_interface in can_interfaces {
         let tx_can = tx.clone();
         tokio::task::spawn_blocking(move || {
-            let mut cansocket = match socketwrap::CanWrapper::new(&can_interface) {
-                Ok(socket) => socket,
-                Err(e) => {
-                    eprintln!(
-                        "Failed to initialize CAN interface {}: {}",
-                        can_interface, e
-                    );
-                    return;
-                }
+            let Some(cansocket) = CanWrapper::new(&can_interface) else {
+                return; // new() has already printed why
             };
 
             println!("Polling CAN: {}", can_interface);
             loop {
-                if let Err(e) = cansocket.parse() {
-                    eprintln!("CAN ({}) parse error: {}", can_interface, e);
-                    continue;
-                }
-                let frame = CanFrame {
-                    timestamp: cansocket.get_timestamp(),
-                    id: cansocket.get_id(),
+                let CanFrameData { frame, .. } = match cansocket.parse() {
+                    Ok(frame) => frame,
+                    Err(e) => {
+                        eprintln!("CAN ({}) parse error: {}", can_interface, e);
+                        continue;
+                    }
+                };
+                let mut data = [0u8; 8];
+                let len = frame.data.len().min(8);
+                data[..len].copy_from_slice(&frame.data[..len]);
+
+                let wire = CanFrame {
+                    timestamp: SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .map(|d| d.as_secs_f64())
+                        .unwrap_or(0.0),
+                    id: if frame.extended {
+                        frame.id | EFF_FLAG
+                    } else {
+                        frame.id
+                    },
                     _pad: 0,
-                    data: cansocket.get_data(),
+                    data,
                 };
                 if tx_can.receiver_count() > 0 {
-                    let _ = tx_can.send(frame);
+                    let _ = tx_can.send((wire, len));
                 }
             }
         });
@@ -110,7 +134,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("New TCP client at {}", addr);
             tokio::spawn(async move {
                 socket.set_nodelay(true).unwrap();
-                while let Ok(frame) = rx.recv().await {
+                while let Ok((frame, _)) = rx.recv().await {
                     let bytes = bytemuck::bytes_of(&frame);
                     if socket.write_all(bytes).is_err() {
                         break;
@@ -121,22 +145,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
 
         NetworkServer::Udp(listener) => loop {
-            let (mut socket, addr): (UdpStream, _) = listener.accept().await.unwrap();
-            let mut rx = tx.subscribe();
+            let (socket, addr): (UdpStream, _) = listener.accept().await.unwrap();
             println!("New UDP client at {}", addr);
-            tokio::spawn(async move {
-                while let Ok(frame) = rx.recv().await {
-                    let bytes = bytemuck::bytes_of(&frame);
-                    match socket.write(&bytes).await {
-                        Ok(_v) => {}
-                        Err(v) => {
-                            println!("{}", v);
-                            return;
-                        }
-                    }
-                }
-                println!("UDP client {} disconnected", addr);
-            });
+            tokio::spawn(udp_server::serve(socket, addr, tx.subscribe(), to_remote));
         },
     }
 }

@@ -26,6 +26,7 @@ use crate::args::Args;
 use crate::args::CanDataInput;
 
 mod can_interfaces;
+mod remote_interface;
 use can_interfaces::{CanFrameData, CanInterface, EndOfInput, Frame};
 
 // Use ctrl+c as exit signal in socket mode
