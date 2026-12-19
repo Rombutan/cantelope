@@ -18,13 +18,14 @@
         "aarch64-linux"
       ];
       perSystem =
-        { pkgs, ... }:
+        { pkgs, self', ... }:
         {
-          packages.default = pkgs.callPackage ./package.nix {
+          packages.cantelope = pkgs.callPackage ./package.nix {
             # inherit pkgs;
             crane = crane;
             # features = ["socket" "plot"];
           };
+          packages.default = self'.packages.cantelope;
         };
 
       # flake = {
