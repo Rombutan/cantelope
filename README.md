@@ -55,7 +55,7 @@ Conveniently available is the sender binary which transmits packets in the appro
 - If you wanna cross compile for windows, use cross.
 
 ## Installation with nix
-Cantelope can be installed on nix using flakes by adding this repository to your flake inputs:
+Cantelope can be installed through nix using flakes by adding this repository to your flake inputs:
 
 ```nix
 # flake.nix
@@ -75,6 +75,35 @@ You can then install cantelope by adding it into your systemPackages in your nix
   ];
 
 ```
+
+Cantelope also provides a nixpkgs overlay, accessible via `cantelope.overlays.default`.
+With the overlay added, you can install Cantelope by adding it to systemPackages via pkgs:
+
+```nix
+#configuration.nix
+{pkgs, inputs, ...}: {
+  nixpkgs.overlays = [inputs.cantelope.overlays.default];
+}
+
+environment.systemPackages = [
+  pkgs.cantelope
+]
+```
+
+For more information about using overlays or adding an overlay to a non-NixOS system, see the [NixOS wiki](https://wiki.nixos.org/wiki/Overlays)
+
+### Overriding feature flags on nix
+By default, the nix package for Cantelope will build with the flags `socket` and `plot` enabled. To change which feature flags are enabled, you can
+override the `features` attribute:
+
+```nix
+  environment.systemPackages = [
+    (pkgs.cantelope.override {features = ["plot" "socket" "end_data_on_close"];})
+    ];
+```
+
+To see all available feature flags, check the `[features]` section of `Cargo.toml`. Passing an empty list to the features attribute will disable all optional feature flags
+for a minimal installation. 
 
 # Features Plot
 - [x] Refactor to remove rwlocked args struct (removing live plot/regren reconfiguration)
