@@ -54,6 +54,28 @@ Conveniently available is the sender binary which transmits packets in the appro
 - Building with `--features end_data_on_close` will make it so that when the main window is closed, the data processing thread exits. This is handy on a telemetry client which isn't being relied on to save the data, so you don't end up with zombie processes.
 - If you wanna cross compile for windows, use cross.
 
+## Installation with nix
+Cantelope can be installed on nix using flakes by adding this repository to your flake inputs:
+
+```nix
+# flake.nix
+
+  cantelope = {
+    url = "github:Rombutan/cantelope";
+  };
+
+```
+You can then install cantelope by adding it into your systemPackages in your nix configuration:
+
+```nix
+#configuration.nix
+
+  environment.systemPackages = [
+    inputs.cantelope.packages.${pkgs.stdenv.hostPlatform.system}.default
+  ];
+
+```
+
 # Features Plot
 - [x] Refactor to remove rwlocked args struct (removing live plot/regren reconfiguration)
 - [ ] ~~Get entire program onto tokio instead of multi-thread+tokio~~
