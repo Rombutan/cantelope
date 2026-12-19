@@ -133,7 +133,7 @@ impl PlotWindow {
         .theme(state_to_theme)
         .window(iced::window::Settings {
             size: Size::new(1400.0, 1000.0),
-            icon: from_file_data(include_bytes!("../../icon.png"), None).ok(),
+            icon: from_file_data(include_bytes!("../../assets/icon.png"), None).ok(),
             ..Default::default()
         })
         .centered()

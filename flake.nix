@@ -45,10 +45,20 @@
         pkgs = nixpkgs.legacyPackages.${system};
         inherit (pkgs) lib;
         craneLib = crane.mkLib pkgs;
+        unfilteredRoot = ./.;
+        rootFileset = lib.fileset.unions [
+          (craneLib.fileset.commonCargoSources unfilteredRoot)
+          (lib.fileset.maybeMissing ./assets)
+          (lib.fileset.fileFilter (file: file.hasExt "dbc") unfilteredRoot)
+        ];
+        src = lib.fileset.toSource {
+          root = unfilteredRoot;
+          fileset = lib.fileset.difference rootFileset (lib.fileset.maybeMissing ./example-configs); #exclude example config tomls that would be found by commonCargoSources
+        };
       in
       {
         packages.default = craneLib.buildPackage {
-          src = ./.;
+          src = src;
 
           # Add extra inputs here or any other derivation settings
           # doCheck = true;
