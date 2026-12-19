@@ -21,9 +21,9 @@
         { pkgs, ... }:
         {
           packages.default = pkgs.callPackage ./package.nix {
-            inherit pkgs;
+            # inherit pkgs;
             crane = crane;
-            features = ["socket" "plot"];
+            # features = ["socket" "plot"];
           };
         };
 

@@ -32,7 +32,7 @@ craneLib.buildPackage {
     libxkbcommon
   ];
 
-  cargoExtraArgs = "${lib.strings.optionalString featuresEmpty "--features="}${lib.strings.concatStringsSep "," features} --bin=cantelope";
+  cargoExtraArgs = "${lib.strings.optionalString (featuresEmpty==false) "--features="}${lib.strings.concatStringsSep "," features} --bin=cantelope";
 
   postInstall = ''
     wrapProgram $out/bin/cantelope \
