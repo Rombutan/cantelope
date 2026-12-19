@@ -17,8 +17,9 @@
         "x86_64-linux"
         "aarch64-linux"
       ];
+      imports = [ inputs.flake-parts.flakeModules.easyOverlay ];
       perSystem =
-        { pkgs, self', ... }:
+        { pkgs, self', config, ... }:
         {
           packages.cantelope = pkgs.callPackage ./package.nix {
             # inherit pkgs;
@@ -26,6 +27,9 @@
             # features = ["socket" "plot"];
           };
           packages.default = self'.packages.cantelope;
+          overlayAttrs = {
+            inherit (config.packages) cantelope;
+          };
         };
 
       # flake = {
