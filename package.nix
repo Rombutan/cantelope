@@ -13,6 +13,7 @@ let
     root = unfilteredRoot;
     fileset = lib.fileset.difference rootFileset (lib.fileset.maybeMissing ./example-configs); # exclude example config tomls that would be found by commonCargoSources
   };
+  featuresEmpty = ((builtins.length features) == 0);
 in
 
 craneLib.buildPackage {
@@ -31,7 +32,7 @@ craneLib.buildPackage {
     libxkbcommon
   ];
 
-  cargoExtraArgs = "--features=${lib.strings.concatStringsSep "," features} --bin=cantelope";
+  cargoExtraArgs = "${lib.strings.optionalString featuresEmpty "--features="}${lib.strings.concatStringsSep "," features} --bin=cantelope";
 
   postInstall = ''
     wrapProgram $out/bin/cantelope \
