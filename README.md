@@ -92,13 +92,21 @@ environment.systemPackages = [
 
 For more information about using overlays or adding an overlay to a non-NixOS system, see the [NixOS wiki](https://wiki.nixos.org/wiki/Overlays)
 
-### Overriding feature flags on nix
-By default, the nix package for Cantelope will build with the flags `socket` and `plot` enabled. To change which feature flags are enabled, you can
+### Overriding feature flags and built binaries on nix
+By default, the nix package for Cantelope will build only the `cantelope` binary with the default feature flags enabled. To change which feature flags are enabled, you can
 override the `features` attribute:
 
 ```nix
   environment.systemPackages = [
     (pkgs.cantelope.override {features = ["plot" "socket" "end_data_on_close"];})
+    ];
+```
+
+Similarly, to enable building other binaries such as the sender or relay, override the `bin` attribute:
+
+```nix
+  environment.systemPackages = [
+    (pkgs.cantelope.override {bin = ["cantelope" "relay"];})
     ];
 ```
 

@@ -1,4 +1,4 @@
-{ pkgs, crane, features ? ["default"] }:
+{ pkgs, crane, features ? ["default"], bin ? ["cantelope"] }:
 
 let
   inherit (pkgs) lib;
@@ -31,7 +31,7 @@ craneLib.buildPackage {
     libxkbcommon
   ];
 
-  cargoExtraArgs = "--features=${lib.strings.concatStringsSep "," features} --bin=cantelope";
+  cargoExtraArgs = "--features=${lib.strings.concatStringsSep "," features} --bin=${lib.strings.concatStringsSep "," bin}";
 
   postInstall = ''
     wrapProgram $out/bin/cantelope \
