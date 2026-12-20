@@ -1,4 +1,4 @@
-{ pkgs, crane, features ? ["socket" "plot"] }:
+{ pkgs, crane, features ? ["default"] }:
 
 let
   inherit (pkgs) lib;
@@ -13,7 +13,6 @@ let
     root = unfilteredRoot;
     fileset = lib.fileset.difference rootFileset (lib.fileset.maybeMissing ./example-configs); # exclude example config tomls that would be found by commonCargoSources
   };
-  featuresEmpty = ((builtins.length features) == 0);
 in
 
 craneLib.buildPackage {
@@ -32,7 +31,7 @@ craneLib.buildPackage {
     libxkbcommon
   ];
 
-  cargoExtraArgs = "${lib.strings.optionalString (featuresEmpty==false) "--features="}${lib.strings.concatStringsSep "," features} --bin=cantelope";
+  cargoExtraArgs = "--features=${lib.strings.concatStringsSep "," features} --bin=cantelope";
 
   postInstall = ''
     wrapProgram $out/bin/cantelope \

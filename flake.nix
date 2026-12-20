@@ -22,9 +22,7 @@
         { pkgs, self', config, ... }:
         {
           packages.cantelope = pkgs.callPackage ./package.nix {
-            # inherit pkgs;
             crane = crane;
-            # features = ["socket" "plot"];
           };
           packages.default = self'.packages.cantelope;
           overlayAttrs = {
