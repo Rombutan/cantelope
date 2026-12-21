@@ -55,7 +55,7 @@ Conveniently available is the sender binary which transmits packets in the appro
 - If you wanna cross compile for windows, use cross.
 
 ## Installation with nix
-Cantelope can be installed through nix using flakes by adding this repository to your flake inputs:
+Cantelope can be installed through nix flakes on x86_64-linux or aarch64-linux. To install, add the github repository to your flake inputs:
 
 ```nix
 # flake.nix
@@ -68,21 +68,7 @@ Cantelope can be installed through nix using flakes by adding this repository to
 }
   
 ```
-You can then install cantelope on NixOS by adding it into your systemPackages in your nix configuration:
-
-```nix
-#configuration.nix
-{pkgs, inputs, ...}: {
-
-  environment.systemPackages = [
-    inputs.cantelope.packages.${pkgs.stdenv.hostPlatform.system}.default
-  ];
-
-}
-```
-
-Cantelope also provides a nixpkgs overlay, accessible via `cantelope.overlays.default`.
-With the overlay added, you can install Cantelope by adding it to systemPackages via pkgs:
+Then add the following into your nix configuration to install on NixOS:
 
 ```nix
 #configuration.nix
@@ -93,10 +79,18 @@ With the overlay added, you can install Cantelope by adding it to systemPackages
     pkgs.cantelope
   ];
 
+  nix.settings = {
+    substituters = ["https://cantelope.cachix.org"];
+    trusted-public-keys = ["cantelope.cachix.org-1:WNHwSJSlvVOUry4oFeUJKt/MdDjVQikXk2OgC6+7Yik="];
+  };
+
 }
 ```
 
-For more information about using overlays or adding an overlay to a non-NixOS system, see the [NixOS wiki](https://wiki.nixos.org/wiki/Overlays)
+This adds cantelope's nixpkgs overlay, making it available as part of pkgs, and also adds the binary cache to avoid uneccessarily building from source.
+
+For more information about how to set up the nixpkgs overlay to install on a non-NixOS system, see the [NixOS wiki article on overlays](https://wiki.nixos.org/wiki/Overlays), and to
+see how to add the binary cache on a non-NixOS system, see [this wiki article](https://wiki.nixos.org/wiki/Binary_Cache#Using_a_binary_cache_on_non-NixOS_installations).
 
 ### Overriding feature flags and built binaries on nix
 By default, the nix package for Cantelope will build only the `cantelope` binary with the default feature flags enabled. To change which feature flags are enabled, you can
@@ -117,6 +111,8 @@ Similarly, to enable building other binaries such as the sender or relay, overri
 ```
 
 To see all available feature flags, check the `[features]` section of `Cargo.toml`
+
+Note that some feature/bin configurations may not be cached and thus will be automatically built from source by nix. 
 
 # Features Plot
 - [x] Refactor to remove rwlocked args struct (removing live plot/regren reconfiguration)
