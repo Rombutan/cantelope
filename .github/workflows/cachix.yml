@@ -5,6 +5,7 @@ on:
       - 'main'
 jobs:
   build:
+    if: github.repository == 'Rombutan/cantelope'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
