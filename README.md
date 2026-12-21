@@ -59,21 +59,26 @@ Cantelope can be installed through nix using flakes by adding this repository to
 
 ```nix
 # flake.nix
-
-  cantelope = {
-    url = "github:Rombutan/cantelope";
+{
+  inputs = {
+    cantelope = {
+      url = "github:Rombutan/cantelope";
+    };
   };
-
+}
+  
 ```
-You can then install cantelope by adding it into your systemPackages in your nix configuration:
+You can then install cantelope on NixOS by adding it into your systemPackages in your nix configuration:
 
 ```nix
 #configuration.nix
+{pkgs, inputs, ...}: {
 
   environment.systemPackages = [
     inputs.cantelope.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
 
+}
 ```
 
 Cantelope also provides a nixpkgs overlay, accessible via `cantelope.overlays.default`.
@@ -83,11 +88,12 @@ With the overlay added, you can install Cantelope by adding it to systemPackages
 #configuration.nix
 {pkgs, inputs, ...}: {
   nixpkgs.overlays = [inputs.cantelope.overlays.default];
-}
 
-environment.systemPackages = [
-  pkgs.cantelope
-]
+  environment.systemPackages = [
+    pkgs.cantelope
+  ];
+
+}
 ```
 
 For more information about using overlays or adding an overlay to a non-NixOS system, see the [NixOS wiki](https://wiki.nixos.org/wiki/Overlays)
@@ -106,12 +112,11 @@ Similarly, to enable building other binaries such as the sender or relay, overri
 
 ```nix
   environment.systemPackages = [
-    (pkgs.cantelope.override {bin = ["cantelope" "relay"];})
+    (pkgs.cantelope.override {bin = ["cantelope" "relay"];}) # will build both the base cantelope app and the relay program
     ];
 ```
 
-To see all available feature flags, check the `[features]` section of `Cargo.toml`. Passing an empty list to the features attribute will disable all optional feature flags
-for a minimal installation. 
+To see all available feature flags, check the `[features]` section of `Cargo.toml`
 
 # Features Plot
 - [x] Refactor to remove rwlocked args struct (removing live plot/regren reconfiguration)
