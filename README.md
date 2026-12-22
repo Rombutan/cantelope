@@ -92,6 +92,18 @@ This adds cantelope's nixpkgs overlay, making it available as part of pkgs, and 
 For more information about how to set up the nixpkgs overlay to install on a non-NixOS system, see the [NixOS wiki article on overlays](https://wiki.nixos.org/wiki/Overlays), and to
 see how to add the binary cache on a non-NixOS system, see [this wiki article](https://wiki.nixos.org/wiki/Binary_Cache#Using_a_binary_cache_on_non-NixOS_installations).
 
+NOTE: When you add cantelope and its binary cache to your config for the first time, nix won't pick up the binary cache right away
+and will try to build from source. To avoid this, run your usual nixos rebuild command with the flags `--option extra-substituters "https://cantelope.cachix.org"`
+and `--option extra-trusted-public-keys "cantelope.cachix.org-1:WNHwSJSlvVOUry4oFeUJKt/MdDjVQikXk2OgC6+7Yik="` so that nix picks up the cache:
+```sh
+sudo nixos-rebuild switch --flake . \
+  --option extra-trusted-public-keys "cantelope.cachix.org-1:WNHwSJSlvVOUry4oFeUJKt/MdDjVQikXk2OgC6+7Yik=" \
+  --option extra-substituters "https://cantelope.cachix.org"
+```
+
+You only need to use these options the first time you add the cantelope binary cache to your config; subsequent builds will check the cache automatically and you
+can rebuild your config as normal. 
+
 ### Overriding feature flags and built binaries on nix
 By default, the nix package for Cantelope will build only the `cantelope` binary with the default feature flags enabled. To change which feature flags are enabled, you can
 override the `features` attribute:
