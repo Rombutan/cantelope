@@ -54,6 +54,78 @@ Conveniently available is the sender binary which transmits packets in the appro
 - Building with `--features end_data_on_close` will make it so that when the main window is closed, the data processing thread exits. This is handy on a telemetry client which isn't being relied on to save the data, so you don't end up with zombie processes.
 - If you wanna cross compile for windows, use cross.
 
+## Installation with nix
+Cantelope can be installed through nix flakes on x86_64-linux or aarch64-linux. To install, add the github repository to your flake inputs:
+
+```nix
+# flake.nix
+{
+  inputs = {
+    cantelope = {
+      url = "github:Rombutan/cantelope";
+    };
+  };
+}
+  
+```
+Then add the following into your nix configuration to install on NixOS:
+
+```nix
+#configuration.nix
+{pkgs, inputs, ...}: {
+  nixpkgs.overlays = [inputs.cantelope.overlays.default];
+
+  environment.systemPackages = [
+    pkgs.cantelope
+  ];
+
+  nix.settings = {
+    substituters = ["https://cantelope.cachix.org"];
+    trusted-public-keys = ["cantelope.cachix.org-1:WNHwSJSlvVOUry4oFeUJKt/MdDjVQikXk2OgC6+7Yik="];
+  };
+
+}
+```
+
+This adds cantelope's nixpkgs overlay, making it available as part of pkgs, and also adds the binary cache to avoid uneccessarily building from source.
+
+For more information about how to set up the nixpkgs overlay to install on a non-NixOS system, see the [NixOS wiki article on overlays](https://wiki.nixos.org/wiki/Overlays), and to
+see how to add the binary cache on a non-NixOS system, see [this wiki article](https://wiki.nixos.org/wiki/Binary_Cache#Using_a_binary_cache_on_non-NixOS_installations).
+
+NOTE: When you add cantelope and its binary cache to your config for the first time, nix won't pick up the binary cache right away
+and will try to build from source. To avoid this, run your usual nixos rebuild command with the flags `--option extra-substituters "https://cantelope.cachix.org"`
+and `--option extra-trusted-public-keys "cantelope.cachix.org-1:WNHwSJSlvVOUry4oFeUJKt/MdDjVQikXk2OgC6+7Yik="` so that nix picks up the cache:
+```sh
+sudo nixos-rebuild switch --flake . \
+  --option extra-trusted-public-keys "cantelope.cachix.org-1:WNHwSJSlvVOUry4oFeUJKt/MdDjVQikXk2OgC6+7Yik=" \
+  --option extra-substituters "https://cantelope.cachix.org"
+```
+
+You only need to use these options the first time you add the cantelope binary cache to your config; subsequent builds will check the cache automatically and you
+can rebuild your config as normal. 
+
+### Overriding feature flags and built binaries on nix
+By default, the nix package for Cantelope will build only the `cantelope` binary with the default feature flags enabled. To change which feature flags are enabled, you can
+override the `features` attribute:
+
+```nix
+  environment.systemPackages = [
+    (pkgs.cantelope.override {features = ["plot" "socket" "end_data_on_close"];})
+    ];
+```
+
+Similarly, to enable building other binaries such as the sender or relay, override the `bin` attribute:
+
+```nix
+  environment.systemPackages = [
+    (pkgs.cantelope.override {bin = ["cantelope" "relay"];}) # will build both the base cantelope app and the relay program
+    ];
+```
+
+To see all available feature flags, check the `[features]` section of `Cargo.toml`
+
+Note that some feature/bin configurations may not be cached and thus will be automatically built from source by nix. 
+
 # Features Plot
 - [x] Refactor to remove rwlocked args struct (removing live plot/regren reconfiguration)
 - [ ] ~~Get entire program onto tokio instead of multi-thread+tokio~~
