@@ -47,7 +47,7 @@
               pkg-config
               wayland
               libxkbcommon
-              # zenity
+              zenity
             ];
           };
         };
