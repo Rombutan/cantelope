@@ -1,6 +1,7 @@
-use clap::{Parser, ValueEnum};
+use clap::{CommandFactory, Parser, ValueEnum};
+use clap_complete::{Shell, generate};
 use serde::{Deserialize, Serialize};
-use std::{env, fs};
+use std::{env, fs, io};
 
 use rfd::FileDialog;
 
@@ -74,6 +75,10 @@ pub struct Cli {
     ///Pass a config file to set all options with, or set this flag without passing a file path to prompt the OS file picker to choose a file graphically. Any additional command line flags will override what is set in the config file. If --emit-config is also set without a specified path, it will use the same path used for --config and overwrite it with any overrides set in the command line.
     #[arg(long, value_name="file.toml",require_equals=true,default_missing_value="",num_args=0..=1)]
     config: Option<String>,
+
+    ///Generate script for shell autocomplete in a given shell ex. Bash, ZSH, PowerShell, etc
+    #[arg(long = "generate-shell-completions", exclusive = true, value_enum)]
+    generate_shell_completions: Option<Shell>,
 }
 
 #[derive(clap::Args, Default)]
@@ -113,6 +118,12 @@ impl Cli {
         cli.to_args()
     }
     pub fn to_args(self) -> Args {
+        if let Some(sh) = self.generate_shell_completions {
+            let mut cmd = Cli::command();
+            generate(sh, &mut cmd, "cantelope", &mut io::stdout());
+            std::process::exit(0);
+        }
+
         let config_path: String;
         let mut initargs = match self.config {
             None => {

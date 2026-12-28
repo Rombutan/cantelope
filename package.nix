@@ -59,6 +59,11 @@ craneLib.buildPackage {
         )
       } \
       --prefix XDG_RUNTIME_DIR : "/run/user/$(id -u)"
+
+    installShellCompletion --cmd cantelope \
+      --bash <($out/bin/cantelope --generate-shell-completions bash) \
+      --fish <($out/bin/cantelope --generate-shell-completions fish) \
+      --zsh <($out/bin/cantelope --generate-shell-completions zsh)
   '';
-  nativeBuildInputs = [ pkgs.makeWrapper ];
+  nativeBuildInputs = with pkgs; [ makeWrapper installShellFiles ];
 }
