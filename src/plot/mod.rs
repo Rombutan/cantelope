@@ -15,6 +15,7 @@ use crate::store::{self, MessageSend};
 
 use crate::args::{self, CanDataInput};
 use args::Args;
+use args::SelectedTheme;
 
 mod chart;
 mod send;
@@ -119,18 +120,31 @@ impl PlotWindow {
                             x_window: time_range,
                             x_end: 0.0,
                             x_live_attach: true,
-                            theme_mode: iced::theme::Mode::Light,
+                            theme_mode: match args.theme_mode {
+                                SelectedTheme::Light => iced::theme::Mode::Light,
+                                SelectedTheme::Dark => iced::theme::Mode::Dark,
+                                SelectedTheme::System => iced::theme::Mode::Light
+                            },
                             current_tab: Tab::Plot,
                             sidebar: SignalSidebar::new(),
                             current_send_msg: "None".to_string(),
                             send_inputs: HashMap::new(),
-                            theme: mode_to_theme(&iced::theme::Mode::Light),
                             tabular: TabularView::new(
                                 store.clone_ref(),
                                 mode_to_theme(&iced::theme::Mode::Light),
                             ),
+                            // theme: mode_to_theme(&iced::theme::Mode::Light),
+                            theme: mode_to_theme(match args.theme_mode {
+                                SelectedTheme::Light => &iced::theme::Mode::Light,
+                                SelectedTheme::Dark => &iced::theme::Mode::Dark,
+                                SelectedTheme::System => &iced::theme::Mode::Light
+                            })
                         },
-                        iced::system::theme().map(Message::ThemeChanged),
+                        // iced::system::theme().map(Message::ThemeChanged),
+                        match args.theme_mode {
+                            SelectedTheme::System => iced::system::theme().map(Message::ThemeChanged),
+                            _ => iced::Task::none(),
+                        }
                     )
                 }
             },
@@ -142,7 +156,7 @@ impl PlotWindow {
         .theme(state_to_theme)
         .window(iced::window::Settings {
             size: Size::new(1400.0, 1000.0),
-            icon: from_file_data(include_bytes!("../../icon.png"), None).ok(),
+            icon: from_file_data(include_bytes!("../../assets/icon.png"), None).ok(),
             ..Default::default()
         })
         .centered()

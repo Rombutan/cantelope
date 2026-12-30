@@ -9,3 +9,6 @@ logs
 *.swp
 .cargo
 .zed
+result
+.direnv
+.envrc
