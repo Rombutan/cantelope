@@ -170,7 +170,10 @@ impl SignalSidebar {
             .iter()
             .map(|n| {
                 let lower = n.to_lowercase();
-                (words.iter().filter(|w| lower.contains(w.as_str())).count(), n)
+                (
+                    words.iter().filter(|w| lower.contains(w.as_str())).count(),
+                    n,
+                )
             })
             .filter(|(score, _)| words.is_empty() || *score > 0)
             .collect();

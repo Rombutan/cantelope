@@ -21,12 +21,14 @@ mod send;
 mod sidebar;
 mod status;
 mod tables;
+mod tabular;
 mod theme;
 use chart::SignalChart;
 use send::MessageSendTable;
 use sidebar::{SidebarMessage, SignalSidebar};
 use status::SignalStatus;
 use tables::NodeTable;
+use tabular::TabularView;
 use theme::{mode_to_theme, state_to_theme};
 
 pub const WINDOW_TITLE: &str = concat!("Cantelope  -  ", env!("GIT_HASH"));
@@ -39,6 +41,7 @@ pub enum Tab {
     Plot,
     Signals,
     Send,
+    Tabular,
 }
 
 pub struct PlotWindow {
@@ -56,6 +59,7 @@ pub struct PlotWindow {
     sidebar: SignalSidebar,
     current_send_msg: String,
     send_inputs: HashMap<(String, String), String>,
+    tabular: TabularView,
 }
 
 #[derive(Debug, Clone)]
@@ -69,6 +73,7 @@ pub enum Message {
     PlotChanged((usize, String)),
     ThemeChanged(iced::theme::Mode),
     SetTab(Tab),
+    TableScrolledX(f64),
     Sidebar(SidebarMessage),
     SetSend(String),
     SendFrame(MessageSend),
@@ -120,6 +125,10 @@ impl PlotWindow {
                             current_send_msg: "None".to_string(),
                             send_inputs: HashMap::new(),
                             theme: mode_to_theme(&iced::theme::Mode::Light),
+                            tabular: TabularView::new(
+                                store.clone_ref(),
+                                mode_to_theme(&iced::theme::Mode::Light),
+                            ),
                         },
                         iced::system::theme().map(Message::ThemeChanged),
                     )
@@ -226,6 +235,7 @@ impl PlotWindow {
                     self.x_live_attach = false;
                 }
             }
+            Message::TableScrolledX(x) => self.tabular.scrolled_x(x),
             Message::Nothing => {}
             _ => {}
         }
@@ -276,7 +286,8 @@ impl PlotWindow {
             .spacing(10)
             .padding(10)
             .push(self.sidebar.toggle_button().map(Message::Sidebar))
-            .push(Button::new("Plots").on_press(Message::SetTab(Tab::Plot)));
+            .push(Button::new("Plots").on_press(Message::SetTab(Tab::Plot)))
+            .push(Button::new("Tabular").on_press(Message::SetTab(Tab::Tabular)));
 
         if self.args.candatainput != CanDataInput::Parquet {
             controls =
@@ -404,6 +415,7 @@ impl PlotWindow {
                 )
                 .view(),
             ),
+            Tab::Tabular => content.push(self.tabular.view()).width(Length::Fill),
         };
 
         content.into()

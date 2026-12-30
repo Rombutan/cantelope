@@ -30,7 +30,7 @@ socket2 = "0.6.3"
 sha2 = "0.10"
 
 # stuff for gui
-iced = { version = "0.14", features = ["canvas", "tokio", "image"], optional = true}
+iced = { version = "0.14", features = ["canvas", "tokio", "image", "advanced"], optional = true}
 iced_web = {version="0.4", optional = true}
 plotters = {version = "0.3", optional = true}
 plotters-iced2 = {version = "0.14", optional = true}
