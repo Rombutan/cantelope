@@ -43,6 +43,8 @@ toml = "0.9"
 itertools = "0.14.0"
 ffi = "0.1.1"
 parking_lot = { version = "0.12.5", features = ["deadlock_detection"] }
+clap = { version = "4.6.10", features = ["derive"] }
+clap_complete = "4.6.12"
 
 [profile.release]
 opt-level = 3

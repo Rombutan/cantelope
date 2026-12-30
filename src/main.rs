@@ -22,8 +22,11 @@ pub mod args;
 use std::env;
 use std::sync::Arc;
 
-use crate::args::Args;
-use crate::args::CanDataInput;
+use crate::args::Cli;
+use crate::args::{Args, get_file_path_string};
+use crate::args::{CanDataInput, UnwrapExt};
+
+use clap::Parser;
 
 mod can_interfaces;
 mod remote_interface;
@@ -118,39 +121,16 @@ fn main() {
 
     if env::args().len() == 1 {
         println!("Missing args, looking for config file");
-        let files = FileDialog::new()
-            .add_filter("toml", &["toml"])
-            .set_title("Choose Config File")
-            .pick_file();
-        start_args = toml::from_str(
-            &fs::read_to_string(
-                files
-                    .expect("File picking failed")
-                    .as_path()
-                    .to_str()
-                    .expect("Config path UTF-8 check failed?"),
-            )
-            .expect("Could not read file"),
-        )
-        .expect("Could not parse toml config file. Check formatting.");
-        start_args.setup_aux_outputs();
+        let path = get_file_path_string("config file", "cantelope_config", "toml");
+        start_args = Cli::args_from_config(path);
     } else {
-        start_args = args::process_args();
+        start_args = Cli::parse().to_args();
     }
 
     let parquet_input = matches!(start_args.candatainput, CanDataInput::Parquet);
 
     if start_args.dbcfile == "".to_string() && !parquet_input {
-        let files = FileDialog::new()
-            .add_filter("dbc", &["dbc", "DBC"])
-            .set_title("Choose DBC File")
-            .pick_file();
-        start_args.dbcfile = files
-            .expect("DBF File picker failed")
-            .as_path()
-            .to_str()
-            .expect("DBC path UTF-8 check failed?")
-            .to_string();
+        start_args.dbcfile = get_file_path_string("DBC file", "CANbus", "dbc")
     }
 
     let args = start_args;
@@ -158,7 +138,7 @@ fn main() {
     let dbc_content = if parquet_input {
         String::new()
     } else {
-        fs::read_to_string(&args.dbcfile).expect("Could not read DBC file") // Load DBC file contents into string
+        fs::read_to_string(&args.dbcfile).unwrap_or_exit("Could not read DBC file") // Load DBC file contents into string
     };
 
     let args_en_aux = args.en_aux;

@@ -19,7 +19,12 @@
       ];
       imports = [ inputs.flake-parts.flakeModules.easyOverlay ];
       perSystem =
-        { pkgs, self', config, ... }:
+        {
+          pkgs,
+          self',
+          config,
+          ...
+        }:
         {
           packages.cantelope = pkgs.callPackage ./package.nix {
             crane = crane;
@@ -27,6 +32,23 @@
           packages.default = self'.packages.cantelope;
           overlayAttrs = {
             inherit (config.packages) cantelope;
+          };
+          devShells.default = pkgs.mkShell {
+            buildInputs = with pkgs; [
+              fontconfig
+              freetype
+              expat
+              freetype.dev
+              libGL
+              cargo
+              rustc
+              rustPlatform.bindgenHook
+              clippy
+              pkg-config
+              wayland
+              libxkbcommon
+              zenity
+            ];
           };
         };
 

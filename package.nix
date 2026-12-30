@@ -1,4 +1,9 @@
-{ pkgs, crane, features ? ["default"], bin ? ["cantelope"] }:
+{
+  pkgs,
+  crane,
+  features ? [ "default" ],
+  bin ? [ "cantelope" ],
+}:
 
 let
   inherit (pkgs) lib;
@@ -29,6 +34,8 @@ craneLib.buildPackage {
     pkg-config
     wayland
     libxkbcommon
+    zenity
+    xdg-desktop-portal-gtk
   ];
 
   cargoExtraArgs = "--features=${lib.strings.concatStringsSep "," features} --bin=${lib.strings.concatStringsSep "," bin}";
@@ -36,12 +43,27 @@ craneLib.buildPackage {
   postInstall = ''
     wrapProgram $out/bin/cantelope \
       --prefix LD_LIBRARY_PATH : ${
-        lib.makeLibraryPath [
-          pkgs.wayland
-          pkgs.libxkbcommon
-          pkgs.vulkan-loader
-        ]
-      }
+        lib.makeLibraryPath (
+          with pkgs;
+          [
+            wayland
+            libxkbcommon
+            vulkan-loader
+            zenity
+            xdg-desktop-portal-gtk
+            dbus
+            gtk3
+            glib
+            gdk-pixbuf
+          ]
+        )
+      } \
+      --prefix XDG_RUNTIME_DIR : "/run/user/$(id -u)"
+
+    installShellCompletion --cmd cantelope \
+      --bash <($out/bin/cantelope --generate-shell-completions bash) \
+      --fish <($out/bin/cantelope --generate-shell-completions fish) \
+      --zsh <($out/bin/cantelope --generate-shell-completions zsh)
   '';
-  nativeBuildInputs = [ pkgs.makeWrapper ];
+  nativeBuildInputs = with pkgs; [ makeWrapper installShellFiles ];
 }
