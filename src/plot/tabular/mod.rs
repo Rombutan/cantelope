@@ -3,7 +3,7 @@ mod lazy;
 use crate::store;
 use iced::{
     Element, Length, Padding,
-    widget::{column, container, row, rule, space, stack, text, tooltip},
+    widget::{column, container, row, rule, space, stack, text},
 };
 use lazy::{lazy_column, lazy_row};
 use std::rc::Rc;
@@ -16,15 +16,15 @@ const SCROLLBAR: f32 = 10.0; // must match BAR in lazy.rs
 
 pub(super) struct TabularView {
     store: store::TableStore,
-    theme: iced::Theme,
+    _theme: iced::Theme,
     x: f64, // horizontal scroll, shared by the header and every row
 }
 
 impl<'a> TabularView {
-    pub fn new(store: store::TableStore, theme: iced::Theme) -> Self {
+    pub fn new(store: store::TableStore, _theme: iced::Theme) -> Self {
         Self {
             store,
-            theme,
+            _theme,
             x: 0.0,
         }
     }
@@ -58,7 +58,7 @@ impl<'a> TabularView {
         .synced(x, Message::TableScrolledX);
 
         let header = container(row![first_title, titles].spacing(GAP))
-            .height(ROW_PITCH + SCROLLBAR)
+            .height(ROW_PITCH * 3.0 + SCROLLBAR)
             // The extra right inset lines up with the rows, which sit beside a scrollbar
             .padding(Padding::ZERO.left(GAP).right(GAP + SCROLLBAR));
 
@@ -110,35 +110,20 @@ impl<'a> TabularView {
 }
 
 fn header_cell<'a>(name: &str) -> Element<'a, Message> {
-    // Rough estimate of 7px per character at size 11
-    let max = (CELL_W / 7.0) as usize;
-    let short = keep_end(name, max);
-    let truncated = short != name;
-
     let label = text(name.to_string())
         .width(CELL_W)
         .wrapping(text::Wrapping::WordOrGlyph)
+        .center()
         .size(11);
 
-    if truncated {
-        tooltip(
-            label,
-            container(text(name.to_string()).size(11))
-                .padding(4)
-                .style(container::rounded_box),
-            tooltip::Position::Bottom,
-        )
-        .snap_within_viewport(true)
-        .into()
-    } else {
-        label.into()
-    }
+    label.into()
 }
 
 fn value_cell<'a>(value: String) -> Element<'a, Message> {
     text(value)
         .width(CELL_W)
         .size(11)
+        .center()
         .wrapping(text::Wrapping::None)
         .into()
 }
@@ -150,13 +135,4 @@ fn cell_text(col: &store::GenericColumn, row: usize) -> Option<String> {
         s.truncate(8);
         s
     })
-}
-
-fn keep_end(name: &str, max: usize) -> String {
-    let len = name.chars().count();
-    if len <= max {
-        return name.to_owned();
-    }
-    let tail: String = name.chars().skip(len + 1 - max).collect();
-    format!("…{tail}")
 }
