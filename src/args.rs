@@ -1,7 +1,7 @@
 use clap::{CommandFactory, Parser, ValueEnum};
 use clap_complete::{Shell, generate};
 use serde::{Deserialize, Serialize};
-use std::{env, fs, io};
+use std::{fs, io};
 
 use rfd::FileDialog;
 

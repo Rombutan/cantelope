@@ -4,7 +4,7 @@ use socketcan::{
 };
 use std::time::Instant;
 
-pub struct CanWrapper {
+pub(crate) struct CanWrapper {
     socket: CanSocket,
 }
 

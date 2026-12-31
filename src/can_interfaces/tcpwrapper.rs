@@ -60,10 +60,6 @@ impl TcpWrapper {
             }
         }
     }
-
-    pub fn reconnect_count(&self) -> u64 {
-        self.reconnects.load(Ordering::Relaxed)
-    }
 }
 
 impl CanInterface for TcpWrapper {

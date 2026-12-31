@@ -6,7 +6,6 @@ use dbc_rs::Message;
 use std::collections::HashMap;
 
 use parquet::arrow::ArrowWriter;
-use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use parquet::file::properties::WriterProperties;
 use std::fs::File;
 
@@ -470,45 +469,4 @@ pub fn write_record_batch_to_parquet(
     writer.close()?;
 
     Ok(())
-}
-
-/// Reads an entire parquet file into the store, replacing whatever columns it held.
-pub fn load_parquet(
-    file: File,
-    cols: &mut RwLockWriteGuard<'_, Vec<GenericColumn>>,
-) -> Result<Arc<Schema>, Box<dyn std::error::Error>> {
-    let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
-    let schema = builder.schema().clone();
-    let reader = builder.build()?;
-
-    let mut new_cols = Vec::with_capacity(schema.fields().len());
-    for field in schema.fields() {
-        new_cols.push(GenericColumn::empty_for(field.data_type()).ok_or_else(|| {
-            format!(
-                "unsupported parquet column type {:?} for '{}'",
-                field.data_type(),
-                field.name()
-            )
-        })?);
-    }
-    if !matches!(new_cols.first(), Some(GenericColumn::F64(_))) {
-        return Err("first parquet column must be the f64 time column".into());
-    }
-
-    for batch in reader {
-        let batch = batch?;
-        for ((col, array), field) in new_cols
-            .iter_mut()
-            .zip(batch.columns())
-            .zip(schema.fields())
-        {
-            col.append_array(array)
-                .map_err(|e| format!("column '{}': {}", field.name(), e))?;
-        }
-    }
-
-    **cols = new_cols;
-
-    TableStore::recompute_metas(cols);
-    Ok(schema)
 }

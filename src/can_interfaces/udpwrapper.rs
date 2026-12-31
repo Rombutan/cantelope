@@ -12,10 +12,6 @@ const LOCAL_ADDR: &str = "0.0.0.0:1534";
 const RX_TIMEOUT: Duration = Duration::from_secs(1);
 const RETRY_DELAY: Duration = Duration::from_millis(500);
 
-// SocketCAN's extended-frame flag and 29-bit id mask
-const EFF_FLAG: u32 = 0x8000_0000;
-const EFF_MASK: u32 = 0x1FFF_FFFF;
-
 /// A frame further behind than this means the sender's clock jumped.
 const MAX_LAG: Duration = Duration::from_secs(5);
 
@@ -48,8 +44,7 @@ impl State {
         // Re-anchor if the newest frame would land in the future or far in the past
         let anchor = match self.clock {
             Some(clock)
-                if local_time(clock, newest)
-                    .is_some_and(|t| t <= now && now - t < MAX_LAG) =>
+                if local_time(clock, newest).is_some_and(|t| t <= now && now - t < MAX_LAG) =>
             {
                 clock
             }
