@@ -13,7 +13,7 @@ struct State {
 
 /// Replays a candump log through the `CanInterface` trait.
 /// Recorded timestamps are mapped onto `Instant`s relative to when the file was opened.
-pub struct FileWrapper {
+pub(crate) struct FileWrapper {
     state: Mutex<State>,
 }
 

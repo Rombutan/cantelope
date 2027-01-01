@@ -13,21 +13,22 @@ use std::{f64, usize};
 
 use crate::store::{self, MessageSend};
 
-use crate::args::{self, CanDataInput};
-use args::Args;
-use args::SelectedTheme;
+use crate::args::{Args, SelectedTheme};
+use crate::dispatcher::DataInterfaceType;
 
 mod chart;
 mod send;
 mod sidebar;
 mod status;
 mod tables;
+mod tabular;
 mod theme;
 use chart::SignalChart;
 use send::MessageSendTable;
 use sidebar::{SidebarMessage, SignalSidebar};
 use status::SignalStatus;
 use tables::NodeTable;
+use tabular::TabularView;
 use theme::{mode_to_theme, state_to_theme};
 
 pub const WINDOW_TITLE: &str = concat!("Cantelope  -  ", env!("GIT_HASH"));
@@ -40,6 +41,7 @@ pub enum Tab {
     Plot,
     Signals,
     Send,
+    Tabular,
 }
 
 pub struct PlotWindow {
@@ -57,6 +59,7 @@ pub struct PlotWindow {
     sidebar: SignalSidebar,
     current_send_msg: String,
     send_inputs: HashMap<(String, String), String>,
+    tabular: TabularView,
 }
 
 #[derive(Debug, Clone)]
@@ -70,6 +73,7 @@ pub enum Message {
     PlotChanged((usize, String)),
     ThemeChanged(iced::theme::Mode),
     SetTab(Tab),
+    TableScrolledX(f64),
     Sidebar(SidebarMessage),
     SetSend(String),
     SendFrame(MessageSend),
@@ -93,7 +97,7 @@ impl PlotWindow {
             {
                 move || {
                     let time_range;
-                    if args.candatainput == CanDataInput::Parquet {
+                    if matches!(args.interface, DataInterfaceType::Parquet { .. }) {
                         let cols = store.read_columns();
                         let current_index = cols.first().unwrap().len() - 1;
                         time_range = match cols.first() {
@@ -118,24 +122,30 @@ impl PlotWindow {
                             theme_mode: match args.theme_mode {
                                 SelectedTheme::Light => iced::theme::Mode::Light,
                                 SelectedTheme::Dark => iced::theme::Mode::Dark,
-                                SelectedTheme::System => iced::theme::Mode::Light
+                                SelectedTheme::System => iced::theme::Mode::Light,
                             },
                             current_tab: Tab::Plot,
                             sidebar: SignalSidebar::new(),
                             current_send_msg: "None".to_string(),
                             send_inputs: HashMap::new(),
+                            tabular: TabularView::new(
+                                store.clone_ref(),
+                                mode_to_theme(&iced::theme::Mode::Light),
+                            ),
                             // theme: mode_to_theme(&iced::theme::Mode::Light),
                             theme: mode_to_theme(match args.theme_mode {
                                 SelectedTheme::Light => &iced::theme::Mode::Light,
                                 SelectedTheme::Dark => &iced::theme::Mode::Dark,
-                                SelectedTheme::System => &iced::theme::Mode::Light
-                            })
+                                SelectedTheme::System => &iced::theme::Mode::Light,
+                            }),
                         },
                         // iced::system::theme().map(Message::ThemeChanged),
                         match args.theme_mode {
-                            SelectedTheme::System => iced::system::theme().map(Message::ThemeChanged),
+                            SelectedTheme::System => {
+                                iced::system::theme().map(Message::ThemeChanged)
+                            }
                             _ => iced::Task::none(),
-                        }
+                        },
                     )
                 }
             },
@@ -240,6 +250,7 @@ impl PlotWindow {
                     self.x_live_attach = false;
                 }
             }
+            Message::TableScrolledX(x) => self.tabular.scrolled_x(x),
             Message::Nothing => {}
             _ => {}
         }
@@ -290,9 +301,10 @@ impl PlotWindow {
             .spacing(10)
             .padding(10)
             .push(self.sidebar.toggle_button().map(Message::Sidebar))
-            .push(Button::new("Plots").on_press(Message::SetTab(Tab::Plot)));
+            .push(Button::new("Plots").on_press(Message::SetTab(Tab::Plot)))
+            .push(Button::new("Tabular").on_press(Message::SetTab(Tab::Tabular)));
 
-        if self.args.candatainput != CanDataInput::Parquet {
+        if !matches!(self.args.interface, DataInterfaceType::Parquet { .. }) {
             controls =
                 controls.push(Button::new("Signals").on_press(Message::SetTab(Tab::Signals)));
         }
@@ -304,7 +316,7 @@ impl PlotWindow {
                     .on_input(Message::TimeRange)
                     .width(100),
             )
-            .push(Text::new(format!("File: {}", self.args.input.clone())).align_y(Center));
+            .push(Text::new(format!("File: {}", self.args.interface)).align_y(Center));
 
         let status_row =
             self.args
@@ -418,6 +430,7 @@ impl PlotWindow {
                 )
                 .view(),
             ),
+            Tab::Tabular => content.push(self.tabular.view()).width(Length::Fill),
         };
 
         content.into()

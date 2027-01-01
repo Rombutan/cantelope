@@ -1,20 +1,11 @@
 use clap::{CommandFactory, Parser, ValueEnum};
 use clap_complete::{Shell, generate};
 use serde::{Deserialize, Serialize};
-use std::{env, fs, io};
+use std::{fs, io};
 
 use rfd::FileDialog;
 
-#[derive(Default, Serialize, Deserialize, Clone, PartialEq, Eq)]
-pub enum CanDataInput {
-    #[default]
-    File,
-    Socket,
-    Peak,
-    Parquet,
-    TcpRemote,
-    UdpRemote,
-}
+use crate::dispatcher::DataInterfaceType;
 
 #[derive(Default, Serialize, Deserialize, Clone, PartialEq, Eq, ValueEnum)]
 pub enum SelectedTheme {
@@ -156,7 +147,7 @@ impl Cli {
         let so: Option<String> = None;
 
         #[cfg(feature = "peak-can")]
-        let pk = self.inputsource.socket;
+        let pk = self.inputsource.peak;
 
         #[cfg(not(feature = "peak-can"))]
         let pk: Option<String> = None;
@@ -168,20 +159,40 @@ impl Cli {
             self.inputsource.udp,
         );
 
-        (initargs.candatainput, initargs.input) = match (cd, pq, tc, ud, so, pk) {
-            // (None, None, None, None, None, None) => (CanDataInput::File, String::from("")),
-            (None, None, None, None, None, None) => (initargs.candatainput, initargs.input), //if no input source was specified by CLI flags, then keep the input specified in the config file (if there is one), if there's no config file then this'll be file input with an empty path which we'll prompt to pick later
-            (Some(fname), None, None, None, None, None) => (CanDataInput::File, fname),
-            (None, Some(fname), None, None, None, None) => (CanDataInput::Parquet, fname),
-            (None, None, Some(ip), None, None, None) => (CanDataInput::TcpRemote, ip),
-            (None, None, None, Some(ip), None, None) => (CanDataInput::UdpRemote, ip),
-            (None, None, None, None, Some(socket), None) => (CanDataInput::Socket, socket),
-            (None, None, None, None, None, Some(peak)) => (CanDataInput::Peak, peak),
+        initargs.interface = match (cd, pq, tc, ud, so, pk) {
+            //if no input source was specified by CLI flags, then keep the input specified in the config file (if there is one), if there's no config file then this'll be file input with an empty path which we'll prompt to pick later
+            (None, None, None, None, None, None) => initargs.interface,
+            (Some(fname), None, None, None, None, None) => {
+                DataInterfaceType::CanDump { file: fname }
+            }
+            (None, Some(fname), None, None, None, None) => {
+                DataInterfaceType::Parquet { file: fname }
+            }
+            (None, None, Some(addr), None, None, None) => {
+                let (ip, port) = addr.split_once(':').unwrap_or((addr.as_str(), ""));
+                DataInterfaceType::TcpMessage {
+                    ip: ip.to_string(),
+                    port: port.to_string(),
+                }
+            }
+            (None, None, None, Some(addr), None, None) => {
+                let (ip, port) = addr.split_once(':').unwrap_or((addr.as_str(), ""));
+                DataInterfaceType::UdpMessage {
+                    ip: ip.to_string(),
+                    port: port.to_string(),
+                }
+            }
+            (None, None, None, None, Some(socket), None) => {
+                DataInterfaceType::Socket { name: socket }
+            }
+            (None, None, None, None, None, Some(peak)) => DataInterfaceType::Peak { name: peak },
             _ => unreachable!(), //clap should guarantee that no two of the above flags should be set at once
         };
 
-        if initargs.candatainput == CanDataInput::File && initargs.input.is_empty() {
-            initargs.input = get_file_path_string("candump file", "candump", "log");
+        if let DataInterfaceType::CanDump { file } = &mut initargs.interface {
+            if file.is_empty() {
+                *file = get_file_path_string("candump file", "candump", "log");
+            }
         }
         //--
 
@@ -336,9 +347,8 @@ fn get_save_location_string(saving: &str, default_file_name: &str, extension: &s
 #[derive(Default, Serialize, Deserialize, Clone)]
 pub struct Args {
     pub dbcfile: String,
-    pub input: String,
+    pub interface: DataInterfaceType,
     pub output: String,
-    pub candatainput: CanDataInput,
     pub cache_ms: f64,
     pub aux_outputs: Vec<String>,
     pub plots: Vec<Vec<String>>,
@@ -348,7 +358,6 @@ pub struct Args {
     pub en_aux: bool,
     pub python: String,
     pub socketout: String,
-    pub peakbaudrate: String,
     pub theme_mode: SelectedTheme,
 }
 

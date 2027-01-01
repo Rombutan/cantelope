@@ -4,9 +4,9 @@ pub mod socketwrap;
 #[cfg(feature = "peak-can")]
 pub mod peakwrap;
 
-pub mod filewrap;
+pub(crate) mod filewrap;
 pub mod tcpwrapper;
-pub mod udpwrapper;
+pub(crate) mod udpwrapper;
 
 use std::time::Instant;
 
@@ -27,7 +27,7 @@ pub struct CanFrameData {
 
 /// Returned by `parse()` when a finite source (a file) has no more frames.
 #[derive(Debug)]
-pub struct EndOfInput;
+pub(crate) struct EndOfInput;
 
 impl std::fmt::Display for EndOfInput {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
