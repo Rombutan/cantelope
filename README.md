@@ -128,19 +128,18 @@ Note that some feature/bin configurations may not be cached and thus will be aut
 
 # Features Plot
 - [x] Refactor to remove rwlocked args struct (removing live plot/regren reconfiguration)
-- [ ] ~~Get entire program onto tokio instead of multi-thread+tokio~~
+- [ ] Get entire program onto tokio instead of multi-thread+tokio
 - [x] Refactor plotter core to read from column arrays instead of coppying
 - [x] Allow panning in plot
 - [ ] Horizontal shared crosshair
-- [ ] Horizontal shared drag to zoom
+- [x] Horizontal shared drag to zoom
 - [ ] Change time_ms to a special column and change units to seconds
+- [ ] WASM
 - [ ] Much more effecient+organized struct for tracking columns
 - [ ] Improved GUI style and configurability
   - [ ] Add tree-like signal viewer widget configurable to "/" or a node
   - [ ] Seperate ui configuration toml, otherwise start with blank
   - [ ] Signals can be conveniently added by tree viewer
-- [ ] Generalize input interface from CAN... maintain configurability via TOML files
-  - [ ] Develop generalized "input" struct, which can be extended(?) for other interfaces... async pls
 - [ ] Configuration helper cli/tui for dashboard setup and input defs
 - [ ] Refactor configuration, args, plot to have named visualization tabs
   - [ ] Make red regrens indicated across tabs

@@ -6,7 +6,7 @@ pub use bus_dispatcher::BusDispatcher;
 pub mod parquet_dispatcher;
 pub use parquet_dispatcher::ParquetDispatcher;
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub enum DataInterfaceType {
     Parquet { file: String }, // Must be invoked with special dispatcher
     CanDump { file: String },
@@ -16,6 +16,31 @@ pub enum DataInterfaceType {
     Peak { name: String },
     TcpRow { ip: String, port: String }, // No implementation yet
     None,
+}
+
+impl Default for DataInterfaceType {
+    fn default() -> Self {
+        DataInterfaceType::CanDump {
+            file: String::new(),
+        }
+    }
+}
+
+impl std::fmt::Display for DataInterfaceType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DataInterfaceType::Parquet { file } | DataInterfaceType::CanDump { file } => {
+                write!(f, "{}", file)
+            }
+            DataInterfaceType::Socket { name } | DataInterfaceType::Peak { name } => {
+                write!(f, "{}", name)
+            }
+            DataInterfaceType::TcpMessage { ip, port }
+            | DataInterfaceType::UdpMessage { ip, port }
+            | DataInterfaceType::TcpRow { ip, port } => write!(f, "{}:{}", ip, port),
+            DataInterfaceType::None => write!(f, "none"),
+        }
+    }
 }
 
 pub trait Dispatcher {

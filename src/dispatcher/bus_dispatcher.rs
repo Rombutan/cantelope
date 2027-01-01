@@ -108,8 +108,7 @@ fn parse_dbc(dbc_content: &str) -> Dbc {
 }
 
 /// A dispatcher that polls live CAN interfaces (file, socketcan, PCAN, TCP, UDP),
-/// decodes frames via DBC, and writes rows into its store. Mirrors the original
-/// `data_loop` from main.rs.
+/// decodes frames via DBC, and writes rows into its store.
 pub struct BusDispatcher {
     store: TableStore,
     interfaces: Vec<DataInterfaceType>,

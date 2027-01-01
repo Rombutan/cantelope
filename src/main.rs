@@ -7,8 +7,9 @@ pub mod args;
 use std::env;
 
 use crate::args::Cli;
+use crate::args::UnwrapExt;
 use crate::args::{Args, get_file_path_string};
-use crate::args::{CanDataInput, UnwrapExt};
+use crate::dispatcher::DataInterfaceType;
 
 use clap::Parser;
 
@@ -29,6 +30,7 @@ use plot::PlotWindow;
 pub type DataPoint = (String, f64, f64); // (signal, x, y)
 
 fn main() {
+    #[cfg(feature = "not_wasm")]
     std::thread::spawn(|| {
         loop {
             std::thread::sleep(std::time::Duration::from_secs(5));
@@ -57,7 +59,7 @@ fn main() {
         start_args = Cli::parse().to_args();
     }
 
-    let parquet_input = matches!(start_args.candatainput, CanDataInput::Parquet);
+    let parquet_input = matches!(start_args.interface, DataInterfaceType::Parquet { .. });
 
     if start_args.dbcfile == "".to_string() && !parquet_input {
         start_args.dbcfile = get_file_path_string("DBC file", "CANbus", "dbc")
@@ -80,53 +82,19 @@ fn main() {
     let handle = std::thread::spawn(move || {
         use dispatcher::{BusDispatcher, DataInterfaceType, Dispatcher, ParquetDispatcher};
 
-        match args_data_thread.candatainput {
-            CanDataInput::Parquet => {
+        match args_data_thread.interface {
+            DataInterfaceType::Parquet { file } => {
                 let mut disp = ParquetDispatcher::new(data_store);
-                disp.add_interface(DataInterfaceType::Parquet {
-                    file: args_data_thread.input.clone(),
-                });
+                disp.add_interface(DataInterfaceType::Parquet { file });
                 disp.run();
             }
-            _ => {
+            iface => {
                 let mut disp = BusDispatcher::new(data_store, dbc_content).with_config(
                     args_data_thread.cache_ms,
                     args_data_thread.output.clone(),
                     args_data_thread.en_ipm,
                     args_data_thread.socketout.clone(),
                 );
-                let iface = match args_data_thread.candatainput {
-                    CanDataInput::File => DataInterfaceType::CanDump {
-                        file: args_data_thread.input.clone(),
-                    },
-                    CanDataInput::Socket => DataInterfaceType::Socket {
-                        name: args_data_thread.input.clone(),
-                    },
-                    CanDataInput::Peak => DataInterfaceType::Peak {
-                        name: args_data_thread.peakbaudrate.clone(),
-                    },
-                    CanDataInput::TcpRemote => {
-                        let (ip, port) = args_data_thread
-                            .input
-                            .split_once(':')
-                            .unwrap_or((args_data_thread.input.as_str(), ""));
-                        DataInterfaceType::TcpMessage {
-                            ip: ip.to_string(),
-                            port: port.to_string(),
-                        }
-                    }
-                    CanDataInput::UdpRemote => {
-                        let (ip, port) = args_data_thread
-                            .input
-                            .split_once(':')
-                            .unwrap_or((args_data_thread.input.as_str(), ""));
-                        DataInterfaceType::UdpMessage {
-                            ip: ip.to_string(),
-                            port: port.to_string(),
-                        }
-                    }
-                    CanDataInput::Parquet => unreachable!(),
-                };
                 disp.add_interface(iface);
                 disp.run();
             }

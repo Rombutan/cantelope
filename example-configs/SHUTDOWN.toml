@@ -1,7 +1,6 @@
 dbcfile = "fs.dbc"
-input = "192.168.0.1:1535"
+interface = { UdpMessage = { ip = "192.168.0.1", port = "1535" } }
 output = ""
-candatainput = "UdpRemote"
 cache_ms = 0.0
 aux_outputs = []
 socketout = ""

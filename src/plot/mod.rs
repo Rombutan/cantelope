@@ -13,9 +13,8 @@ use std::{f64, usize};
 
 use crate::store::{self, MessageSend};
 
-use crate::args::{self, CanDataInput};
-use args::Args;
-use args::SelectedTheme;
+use crate::args::{Args, SelectedTheme};
+use crate::dispatcher::DataInterfaceType;
 
 mod chart;
 mod send;
@@ -98,7 +97,7 @@ impl PlotWindow {
             {
                 move || {
                     let time_range;
-                    if args.candatainput == CanDataInput::Parquet {
+                    if matches!(args.interface, DataInterfaceType::Parquet { .. }) {
                         let cols = store.read_columns();
                         let current_index = cols.first().unwrap().len() - 1;
                         time_range = match cols.first() {
@@ -123,7 +122,7 @@ impl PlotWindow {
                             theme_mode: match args.theme_mode {
                                 SelectedTheme::Light => iced::theme::Mode::Light,
                                 SelectedTheme::Dark => iced::theme::Mode::Dark,
-                                SelectedTheme::System => iced::theme::Mode::Light
+                                SelectedTheme::System => iced::theme::Mode::Light,
                             },
                             current_tab: Tab::Plot,
                             sidebar: SignalSidebar::new(),
@@ -137,14 +136,16 @@ impl PlotWindow {
                             theme: mode_to_theme(match args.theme_mode {
                                 SelectedTheme::Light => &iced::theme::Mode::Light,
                                 SelectedTheme::Dark => &iced::theme::Mode::Dark,
-                                SelectedTheme::System => &iced::theme::Mode::Light
-                            })
+                                SelectedTheme::System => &iced::theme::Mode::Light,
+                            }),
                         },
                         // iced::system::theme().map(Message::ThemeChanged),
                         match args.theme_mode {
-                            SelectedTheme::System => iced::system::theme().map(Message::ThemeChanged),
+                            SelectedTheme::System => {
+                                iced::system::theme().map(Message::ThemeChanged)
+                            }
                             _ => iced::Task::none(),
-                        }
+                        },
                     )
                 }
             },
@@ -303,7 +304,7 @@ impl PlotWindow {
             .push(Button::new("Plots").on_press(Message::SetTab(Tab::Plot)))
             .push(Button::new("Tabular").on_press(Message::SetTab(Tab::Tabular)));
 
-        if self.args.candatainput != CanDataInput::Parquet {
+        if !matches!(self.args.interface, DataInterfaceType::Parquet { .. }) {
             controls =
                 controls.push(Button::new("Signals").on_press(Message::SetTab(Tab::Signals)));
         }
@@ -315,7 +316,7 @@ impl PlotWindow {
                     .on_input(Message::TimeRange)
                     .width(100),
             )
-            .push(Text::new(format!("File: {}", self.args.input.clone())).align_y(Center));
+            .push(Text::new(format!("File: {}", self.args.interface)).align_y(Center));
 
         let status_row =
             self.args
