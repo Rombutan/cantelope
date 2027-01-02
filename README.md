@@ -73,24 +73,22 @@ Then add the following into your nix configuration to install on NixOS:
 ```nix
 #configuration.nix
 {pkgs, inputs, ...}: {
-  nixpkgs.overlays = [inputs.cantelope.overlays.default];
 
   environment.systemPackages = [
-    pkgs.cantelope
+    inputs.cantelope.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
 
   nix.settings = {
-    substituters = ["https://cantelope.cachix.org"];
-    trusted-public-keys = ["cantelope.cachix.org-1:WNHwSJSlvVOUry4oFeUJKt/MdDjVQikXk2OgC6+7Yik="];
+    extra-substituters = ["https://cantelope.cachix.org"];
+    extra-trusted-public-keys = ["cantelope.cachix.org-1:WNHwSJSlvVOUry4oFeUJKt/MdDjVQikXk2OgC6+7Yik="];
   };
 
 }
 ```
 
-This adds cantelope's nixpkgs overlay, making it available as part of pkgs, and also adds the binary cache to avoid uneccessarily building from source.
+This adds installs cantelope systemwide, and also adds the binary cache to avoid uneccessarily building from source.
 
-For more information about how to set up the nixpkgs overlay to install on a non-NixOS system, see the [NixOS wiki article on overlays](https://wiki.nixos.org/wiki/Overlays), and to
-see how to add the binary cache on a non-NixOS system, see [this wiki article](https://wiki.nixos.org/wiki/Binary_Cache#Using_a_binary_cache_on_non-NixOS_installations).
+To see how to add the binary cache on a non-NixOS system, see [this wiki article](https://wiki.nixos.org/wiki/Binary_Cache#Using_a_binary_cache_on_non-NixOS_installations).
 
 NOTE: When you add cantelope and its binary cache to your config for the first time, nix won't pick up the binary cache right away
 and will try to build from source. To avoid this, run your usual nixos rebuild command with the flags `--option extra-substituters "https://cantelope.cachix.org"`
@@ -110,7 +108,7 @@ override the `features` attribute:
 
 ```nix
   environment.systemPackages = [
-    (pkgs.cantelope.override {features = ["plot" "socket" "end_data_on_close"];})
+    (inputs.cantelope.packages.${pkgs.stdenv.hostPlatform.system}.default.override {features = ["plot" "socket" "end_data_on_close"];})
     ];
 ```
 
@@ -118,7 +116,7 @@ Similarly, to enable building other binaries such as the sender or relay, overri
 
 ```nix
   environment.systemPackages = [
-    (pkgs.cantelope.override {bin = ["cantelope" "relay"];}) # will build both the base cantelope app and the relay program
+    (inputs.cantelope.packages.${pkgs.stdenv.hostPlatform.system}.default.override {bin = ["cantelope" "relay"];}) # will build both the base cantelope app and the relay program
     ];
 ```
 
